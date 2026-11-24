@@ -1,0 +1,48 @@
+# Auto-generate _posts/posts.json from the markdown files in _posts/
+# Runs on every push to master that touches _posts/*.md files.
+# If posts.json is out of date, it commits and pushes the updated file.
+
+name: Update posts.json
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '_posts/**.md'
+
+  # Allow running manually from the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-posts-json:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate posts.json
+        run: |
+          # List every file in _posts/ that matches the YYYY-MM-DD-<slug>.md pattern,
+          # skip the template, sort by date descending, and write JSON.
+          ls _posts/ \
+            | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}-.+\.md$' \
+            | sort -r \
+            | jq -R -s 'split("\n") | map(select(length > 0))' \
+            > _posts/posts.json
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add _posts/posts.json
+          # --exit-code makes diff return 1 if there are staged changes
+          if ! git diff --cached --exit-code --quiet; then
+            git commit -m "chore: auto-update posts.json"
+            git push
+          else
+            echo "posts.json is already up to date — nothing to commit."
+          fi
